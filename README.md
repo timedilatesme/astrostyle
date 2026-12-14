@@ -5,10 +5,10 @@ Publication-ready Matplotlib figures for astrophysics papers (ApJ/AJ, MNRAS, A&A
 ## Features
 
 - **Journal-agnostic widths**: `SINGLE_COL = 3.50 in` and `DOUBLE_COL = 7.10 in` fit every major astro journal within about 4%.
-- **Width-aware styling**: frame weight, inward major and minor ticks on all four sides, and font sizes scale with figure width, so wide grids and corner plots keep readable text.
+- **Unified paper + presentation styling**: print-consistent `15.0 pt` axis labels, `12.5 pt` ticks, `11.5 pt` legends, `1.50 pt` frames (`1.20 pt` on dense grids/corners), harmonized optical weights across LaTeX math and plain text, and tight Gestalt label-to-spine proximity with wide inter-panel gutters.
 - **LaTeX when available**: `usetex="auto"` uses real LaTeX (`amsmath`, `newtx`) when `latex` and `dvipng` work, and falls back to STIX mathtext otherwise. Labels are linted, and stray `%`, `&` and `#` are escaped.
-- **Figure builders**: `fig_xy`, `fig_residuals`, `fig_image`, `fig_wcs`, `fig_grid` and `fig_corner` (square panels, with or without the `corner` package), plus `add_inset`, `add_beam`, `add_scalebar` and `label_panels`.
-- **Works with any figure**: `astro.save` / `astro.polish` apply the style to figures from the builders, plain Matplotlib, GridSpec or seaborn. They also rasterize dense layers, warn about overlapping tick labels, and write a vector `.pdf` plus a 300 dpi `.png`.
+- **Figure builders & shared helpers**: `fig_xy`, `fig_residuals`, `fig_image`, `fig_wcs`, `fig_grid`, and unified smooth `fig_corner` (filled primary + crisp unfilled dashed secondary contours, guaranteed non-colliding interior ticks, auto-wrapped unit labels, and left-aligned `add_summary_box` cards), plus `LSST_BAND_COLORS`, `mark_categorical`, `pad_ylim`, `clean_stacked_yticks`, `shade_regions`, `legend_box`, `add_inset`, `add_beam`, `add_scalebar`, and haloed `label_panels`.
+- **Works with any figure**: `astro.save` / `astro.polish` enforce frames, inward ticks (preserving categorical `NullLocator`), rasterize dense layers, lint both intra-axis and cross-panel tick/label collisions, and write a vector `.pdf` plus a 300 dpi `.png`.
 - **Agent-ready**: `astrostyle-init` adds a short pointer to `python -m astrostyle.guide` to a project's `AGENTS.md`/`CLAUDE.md`.
 
 ---

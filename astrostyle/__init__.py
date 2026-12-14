@@ -4,6 +4,8 @@ from .archetypes import (
     add_beam,
     add_inset,
     add_scalebar,
+    add_summary_box,
+    clean_stacked_yticks,
     fig_corner,
     fig_grid,
     fig_image,
@@ -11,11 +13,15 @@ from .archetypes import (
     fig_wcs,
     fig_xy,
     label_panels,
+    legend_box,
+    pad_ylim,
+    shade_regions,
 )
 from .core import (
     DEFAULT_FRAME_WEIGHT,
     DEFAULT_TEXT_SCALE,
     DOUBLE_COL,
+    LSST_BAND_COLORS,
     PALETTES,
     SINGLE_COL,
     apply_style,
@@ -28,7 +34,7 @@ from .latex import (
     is_tex_available,
     unit_label,
 )
-from .polish import lint_fig, polish, save
+from .polish import lint_fig, mark_categorical, polish, save
 
 __all__ = [
     "SINGLE_COL",
@@ -36,6 +42,7 @@ __all__ = [
     "DEFAULT_FRAME_WEIGHT",
     "DEFAULT_TEXT_SCALE",
     "PALETTES",
+    "LSST_BAND_COLORS",
     "ASTRO_LABELS",
     "apply_style",
     "compute_style_metrics",
@@ -50,6 +57,12 @@ __all__ = [
     "fig_grid",
     "fig_corner",
     "label_panels",
+    "legend_box",
+    "pad_ylim",
+    "shade_regions",
+    "clean_stacked_yticks",
+    "mark_categorical",
+    "add_summary_box",
     "add_inset",
     "add_beam",
     "add_scalebar",
@@ -58,4 +71,4 @@ __all__ = [
     "save",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

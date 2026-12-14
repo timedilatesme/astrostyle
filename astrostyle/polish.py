@@ -1,4 +1,4 @@
-"""Post-processing, linting and PDF + PNG export for any Matplotlib figure."""
+"""Post-processing, collision linting and PDF + PNG export for any Matplotlib figure."""
 
 from __future__ import annotations
 
@@ -6,11 +6,12 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import matplotlib as mpl
+import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.collections import PathCollection, QuadMesh
 from matplotlib.layout_engine import PlaceHolderLayoutEngine
-from matplotlib.ticker import AutoMinorLocator, LogLocator, ScalarFormatter
+from matplotlib.ticker import AutoMinorLocator, LogLocator, NullLocator, ScalarFormatter
 
 from .core import DARK_CMAP_NAMES
 from .latex import escape_tex_outside_math, lint_latex_text
@@ -24,6 +25,10 @@ def _is_colorbar_axis(ax: mpl.axes.Axes) -> bool:
 
 def _is_wcs_axis(ax: mpl.axes.Axes) -> bool:
     return hasattr(ax, "coords") and ax.__class__.__name__.startswith("WCSAxes")
+
+
+def _is_overlay_axis(ax: mpl.axes.Axes) -> bool:
+    return bool(getattr(ax, "_is_astro_overlay", False))
 
 
 def _has_dark_image(ax: mpl.axes.Axes) -> bool:
@@ -49,6 +54,18 @@ def _rasterize_dense_collections(ax: mpl.axes.Axes, threshold: int) -> None:
             coll.set_rasterized(True)
 
 
+def mark_categorical(ax: mpl.axes.Axes, axis: str = "x") -> None:
+    """Flag an axis as categorical so `polish()` suppresses minor ticks on it."""
+    if axis in ("x", "both"):
+        ax.xaxis.set_minor_locator(NullLocator())
+        ax.tick_params(axis="x", which="minor", bottom=False, top=False)
+        ax._astro_cat_x = True
+    if axis in ("y", "both"):
+        ax.yaxis.set_minor_locator(NullLocator())
+        ax.tick_params(axis="y", which="minor", left=False, right=False)
+        ax._astro_cat_y = True
+
+
 def style_wcs_coords(ax) -> None:
     """Inward major + minor ticks on all four sides of a WCSAxes, labels bottom/left."""
     for coord in ax.coords:
@@ -60,6 +77,32 @@ def style_wcs_coords(ax) -> None:
             size=mpl.rcParams["xtick.major.size"],
             width=mpl.rcParams["xtick.major.width"],
         )
+
+
+def _apply_optical_text_weight(ax: mpl.axes.Axes, lw: float) -> None:
+    """Harmonize STIX math/plain-text axis & tick label weights with the frame weight.
+
+    Skipped under full LaTeX (`text.usetex=True`) where native TeX fonts render directly.
+    """
+    if mpl.rcParams.get("text.usetex", False) or _is_wcs_axis(ax):
+        return
+
+    label_stroke = max(0.10, round(0.10 * lw, 2))
+    tick_stroke = max(0.06, round(0.06 * lw, 2))
+
+    for lbl in (ax.xaxis.label, ax.yaxis.label):
+        if lbl.get_text():
+            lbl.set_fontweight("normal")
+            lbl.set_path_effects([
+                pe.Stroke(linewidth=label_stroke, foreground=lbl.get_color()),
+                pe.Normal(),
+            ])
+
+    for tlbl in list(ax.get_xticklabels()) + list(ax.get_yticklabels()):
+        tlbl.set_path_effects([
+            pe.Stroke(linewidth=tick_stroke, foreground=tlbl.get_color()),
+            pe.Normal(),
+        ])
 
 
 def _enforce_minor_and_inward_ticks(ax: mpl.axes.Axes) -> None:
@@ -76,23 +119,28 @@ def _enforce_minor_and_inward_ticks(ax: mpl.axes.Axes) -> None:
         ax.tick_params(
             which="both",
             direction="in",
-            size=mpl.rcParams["ytick.major.size"] * 0.75,
-            width=mpl.rcParams["ytick.major.width"],
+            size=mpl.rcParams["ytick.major.size"] * 0.72,
+            width=mpl.rcParams["ytick.major.width"] * 0.90,
             labelsize=mpl.rcParams["ytick.labelsize"],
         )
-        ax.yaxis.set_minor_locator(AutoMinorLocator())
+        if not isinstance(ax.yaxis.get_minor_locator(), NullLocator):
+            ax.yaxis.set_minor_locator(AutoMinorLocator())
         ax.tick_params(
             which="minor",
             direction="in",
-            size=mpl.rcParams["ytick.minor.size"] * 0.75,
-            width=mpl.rcParams["ytick.minor.width"],
+            size=mpl.rcParams["ytick.minor.size"] * 0.72,
+            width=mpl.rcParams["ytick.minor.width"] * 0.90,
         )
+        _apply_optical_text_weight(ax, lw)
         return
 
     is_marginal = getattr(ax, "_is_astro_marginal", False)
 
-    axes_to_tick = (ax.xaxis,) if is_marginal else (ax.xaxis, ax.yaxis)
-    for axis in axes_to_tick:
+    axis_pairs = (("x", ax.xaxis),) if is_marginal else (("x", ax.xaxis), ("y", ax.yaxis))
+    for ax_name, axis in axis_pairs:
+        if getattr(ax, f"_astro_cat_{ax_name}", False) or isinstance(axis.get_minor_locator(), NullLocator):
+            axis.set_minor_locator(NullLocator())
+            continue
         scale = axis.get_scale()
         if scale == "log":
             axis.set_minor_locator(LogLocator(base=10.0, subs=np.arange(2, 10) * 0.1, numticks=12))
@@ -107,9 +155,15 @@ def _enforce_minor_and_inward_ticks(ax: mpl.axes.Axes) -> None:
         ax.tick_params(axis="y", which="both", left=False, right=False, labelleft=False, labelright=False)
     else:
         ax.tick_params(axis="both", which="both", direction="in", top=True, bottom=True, left=True, right=True)
+        if getattr(ax, "_astro_cat_x", False) or isinstance(ax.xaxis.get_minor_locator(), NullLocator):
+            ax.tick_params(axis="x", which="minor", bottom=False, top=False)
+        if getattr(ax, "_astro_cat_y", False) or isinstance(ax.yaxis.get_minor_locator(), NullLocator):
+            ax.tick_params(axis="y", which="minor", left=False, right=False)
 
     if getattr(ax, "_auto_tick_contrast", True) and _has_dark_image(ax):
         ax.tick_params(which="both", colors="white", labelcolor="#111111")
+
+    _apply_optical_text_weight(ax, lw)
 
 
 def _sanitize_usetex_text(fig: mpl.figure.Figure) -> None:
@@ -117,7 +171,7 @@ def _sanitize_usetex_text(fig: mpl.figure.Figure) -> None:
     if not mpl.rcParams.get("text.usetex", False):
         return
     for ax in fig.axes:
-        if not ax.get_visible():
+        if not ax.get_visible() or _is_overlay_axis(ax):
             continue
         ax.set_xlabel(escape_tex_outside_math(ax.get_xlabel()))
         ax.set_ylabel(escape_tex_outside_math(ax.get_ylabel()))
@@ -133,12 +187,12 @@ def _sanitize_usetex_text(fig: mpl.figure.Figure) -> None:
 
 
 def lint_fig(fig: mpl.figure.Figure, verbose: bool = True) -> list[str]:
-    """Return (and optionally print) warnings for overlapping tick labels and malformed LaTeX labels."""
+    """Return (and optionally print) warnings for tick/label collisions and malformed LaTeX labels."""
     issues: list[str] = []
     usetex_on = bool(mpl.rcParams.get("text.usetex", False))
 
     for idx, ax in enumerate(fig.axes):
-        if not ax.get_visible():
+        if not ax.get_visible() or _is_overlay_axis(ax):
             continue
         for kind, text in (("xlabel", ax.get_xlabel()), ("ylabel", ax.get_ylabel()), ("title", ax.get_title())):
             for w in lint_latex_text(text, usetex_enabled=usetex_on):
@@ -146,7 +200,9 @@ def lint_fig(fig: mpl.figure.Figure, verbose: bool = True) -> list[str]:
 
     try:
         fig.canvas.draw()
-        issues += _tick_overlap_issues(fig, fig.canvas.get_renderer())
+        renderer = fig.canvas.get_renderer()
+        issues += _tick_overlap_issues(fig, renderer)
+        issues += _cross_axis_collision_issues(fig, renderer)
     except Exception as exc:
         issues.append(f"[render] Failed to draw canvas for layout inspection: {exc}")
 
@@ -156,18 +212,35 @@ def lint_fig(fig: mpl.figure.Figure, verbose: bool = True) -> list[str]:
     return issues
 
 
+def _visible_in_bounds_ticks(ax: mpl.axes.Axes, axis_name: str) -> list:
+    """Return tick Text objects that are visible, non-empty, and inside the axis data limits."""
+    if axis_name == "x":
+        lo, hi = sorted(ax.get_xlim())
+        ticks = ax.get_xticks()
+        labels = ax.get_xticklabels()
+    else:
+        lo, hi = sorted(ax.get_ylim())
+        ticks = ax.get_yticks()
+        labels = ax.get_yticklabels()
+    tol = 1e-6 * max(abs(hi - lo), 1.0)
+    out = []
+    for pos, t in zip(ticks, labels):
+        if (lo - tol <= pos <= hi + tol) and t.get_visible() and t.get_text().strip():
+            out.append(t)
+    return out
+
+
 def _tick_overlap_issues(fig: mpl.figure.Figure, renderer) -> list[str]:
     issues: list[str] = []
     for idx, ax in enumerate(fig.axes):
-        if not ax.get_visible() or _is_colorbar_axis(ax) or _is_wcs_axis(ax):
+        if not ax.get_visible() or _is_colorbar_axis(ax) or _is_wcs_axis(ax) or _is_overlay_axis(ax):
             continue
-        for axis_name, labels in (("x", ax.get_xticklabels()), ("y", ax.get_yticklabels())):
+        for axis_name in ("x", "y"):
             boxes = []
-            for t in labels:
-                if t.get_visible() and t.get_text().strip():
-                    bbox = t.get_window_extent(renderer)
-                    if bbox.width > 0 and bbox.height > 0:
-                        boxes.append((t.get_text(), bbox))
+            for t in _visible_in_bounds_ticks(ax, axis_name):
+                bbox = t.get_window_extent(renderer)
+                if bbox.width > 0 and bbox.height > 0:
+                    boxes.append((t.get_text(), bbox))
             for (t1, b1), (t2, b2) in zip(boxes, boxes[1:]):
                 if b1.padded(-1.0).overlaps(b2.padded(-1.0)):
                     issues.append(
@@ -175,6 +248,54 @@ def _tick_overlap_issues(fig: mpl.figure.Figure, renderer) -> list[str]:
                         "Use MaxNLocator(nbins=3, prune='both') or increase figure width."
                     )
                     break
+    return issues
+
+
+def _cross_axis_collision_issues(fig: mpl.figure.Figure, renderer) -> list[str]:
+    """Detect tick-label or axis-label overlaps across distinct visible subplots."""
+    issues: list[str] = []
+    x_ticks: list[tuple[int, str, mpl.transforms.Bbox]] = []
+    y_ticks: list[tuple[int, str, mpl.transforms.Bbox]] = []
+    x_labels: list[tuple[int, str, mpl.transforms.Bbox]] = []
+    y_labels: list[tuple[int, str, mpl.transforms.Bbox]] = []
+
+    for idx, ax in enumerate(fig.axes):
+        if not ax.get_visible() or _is_colorbar_axis(ax) or _is_wcs_axis(ax) or _is_overlay_axis(ax):
+            continue
+        for t in _visible_in_bounds_ticks(ax, "x"):
+            b = t.get_window_extent(renderer)
+            if b.width > 0 and b.height > 0:
+                x_ticks.append((idx, t.get_text(), b))
+        for t in _visible_in_bounds_ticks(ax, "y"):
+            b = t.get_window_extent(renderer)
+            if b.width > 0 and b.height > 0:
+                y_ticks.append((idx, t.get_text(), b))
+        if ax.xaxis.label.get_visible() and ax.get_xlabel().strip():
+            b = ax.xaxis.label.get_window_extent(renderer)
+            if b.width > 0 and b.height > 0:
+                x_labels.append((idx, ax.get_xlabel(), b))
+        if ax.yaxis.label.get_visible() and ax.get_ylabel().strip():
+            b = ax.yaxis.label.get_window_extent(renderer)
+            if b.width > 0 and b.height > 0:
+                y_labels.append((idx, ax.get_ylabel(), b))
+
+    def _check_pairs(items, kind: str) -> None:
+        reported: set[tuple[int, int]] = set()
+        for i, (a1, txt1, b1) in enumerate(items):
+            for a2, txt2, b2 in items[i + 1:]:
+                if a1 == a2 or (a1, a2) in reported:
+                    continue
+                if b1.padded(-1.5).overlaps(b2.padded(-1.5)):
+                    reported.add((a1, a2))
+                    issues.append(
+                        f"[axes {a1} & {a2}] Cross-panel {kind} overlap ({txt1!r} & {txt2!r}). "
+                        "Prune edge ticks, wrap units onto two lines, or widen spacing."
+                    )
+
+    _check_pairs(x_ticks, "x-tick")
+    _check_pairs(y_ticks, "y-tick")
+    _check_pairs(x_labels, "xlabel")
+    _check_pairs(y_labels, "ylabel")
     return issues
 
 
@@ -206,13 +327,14 @@ def polish(
 ) -> list[str]:
     """
     Enforce the house style on any figure, builder-made or not: frame weight,
-    inward minor ticks, white ticks over dark images, rasterized dense layers,
-    TeX escaping and label alignment. Returns lint warnings when lint=True.
+    inward minor ticks (preserving categorical NullLocators), harmonized optical
+    text weight, white ticks over dark images, rasterized dense layers, TeX
+    escaping, label alignment, and collision linting.
     """
     _sync_attached_colorbars(fig)
 
     for ax in fig.axes:
-        if not ax.get_visible():
+        if not ax.get_visible() or _is_overlay_axis(ax):
             continue
         _enforce_minor_and_inward_ticks(ax)
         if rasterize_threshold > 0:
