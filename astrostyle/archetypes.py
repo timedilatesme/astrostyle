@@ -502,7 +502,7 @@ def _plot_smooth_corner(
                 for i, samples in enumerate(chains):
                     col = colors[i % len(colors)]
                     ls = linestyles[i % len(linestyles)]
-                    nb2 = min(n_bins_2d, max(20, int(np.sqrt(len(samples)) * 1.15)))
+                    nb2 = min(60 if len(samples) >= 4000 else n_bins_2d, max(20, int(np.sqrt(len(samples)) * 1.15)))
                     sm2 = smooth * (1.15 if len(samples) < 600 else 1.0)
                     H, xe, ye = np.histogram2d(samples[:, c], samples[:, r], bins=nb2, range=[ranges[c], ranges[r]])
                     Hs = _smooth(H.T, sm2)
@@ -612,7 +612,9 @@ def fig_corner(
 
     if width is None:
         if n_dim <= 2:
-            width = 4.8
+            width = 4.6
+        elif n_dim == 3:
+            width = 5.4
         elif n_dim <= 5:
             width = DOUBLE_COL
         else:

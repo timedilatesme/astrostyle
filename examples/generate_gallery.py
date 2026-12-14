@@ -125,7 +125,6 @@ def make_corner_plot(out_dir: Path) -> None:
             astro.ASTRO_LABELS["h0"],
         ],
         names=[r"Planck CMB", r"DES Lensing + BAO"],
-        width=astro.DOUBLE_COL,
     )
     astro.save(fig, out_dir / "04_corner_mcmc", close=True)
 
