@@ -140,6 +140,127 @@ class TestAstroStyle(unittest.TestCase):
         self.assertIn("astrostyle", txt)
         self.assertIn("fig_corner", txt)
         self.assertIn("mark_categorical", txt)
+        self.assertIn("Flowchart", txt)
+
+    def test_flowchart_full_pipeline_and_plot_slot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fc = astro.Flowchart(width=10.5, usetex=False)
+            fc.banner(
+                "model",
+                title="Forward Physical Model",
+                subtitle=r"Epoch $t_n$, Band $b$",
+                content=astro.AnnotatedEquation([
+                    (r"$F_b(t) = $",),
+                    (r"$F_{0,b}\,T(t;\theta_{\mathrm{orb}})$", "Transit shape", 0),
+                    (r"$\;+\;$",),
+                    (r"$g_b(t)$", "Stellar GP", 2),
+                    (r"$\;+\;$",),
+                    (r"$\epsilon_n$", "Noise", "neutral"),
+                ]),
+            )
+
+            def _mini_lc(ax):
+                t = np.linspace(-2.0, 2.0, 80)
+                f = 1.0 - 0.015 * np.exp(-0.5 * (t / 0.35) ** 2)
+                ax.plot(t, f, color=astro.PALETTES["okabe_ito"][0], lw=1.4)
+                ax.set_xticks([])
+                ax.set_yticks([])
+
+            fc.node(
+                "ingest",
+                row=0,
+                col=0,
+                badge="1",
+                title="Light Curves",
+                accent=0,
+                body=[
+                    astro.Bullets(["Calibrated flux", "Mask flares & gaps"]),
+                    astro.PlotSlot(height=0.75, name="lc", plot_fn=_mini_lc, title="Detrended transit"),
+                ],
+            )
+            fc.node(
+                "gp",
+                row=0,
+                col=1,
+                badge="2",
+                title="GP Likelihood",
+                accent=2,
+                body=[
+                    astro.Text("Exact marginal log-likelihood:"),
+                    astro.Equation(r"$\ln\mathcal{L} = -\frac{1}{2}(r^\top C^{-1} r + \ln|C|)$"),
+                ],
+            )
+            fc.node(
+                "infer",
+                row=0,
+                col=2,
+                badge="3",
+                title="Posterior",
+                accent=1,
+                body=[astro.Bullets(["NUTS / HMC sampling", "Check $\\hat{R} < 1.01$"])],
+            )
+            fc.group("Bayesian Engine", ["gp", "infer"], accent=2)
+            fc.footer(
+                "params",
+                title=r"Sampled Parameters $\theta$",
+                content=astro.Columns([
+                    ("Orbit", r"$T_0,\; P,\; b$", 0),
+                    ("Planet", r"$R_p / R_\star$", 1),
+                    ("Stellar GP", r"$\sigma_{\mathrm{GP}},\; \rho$", 2),
+                ]),
+            )
+            fc.connect("ingest", "gp")
+            fc.connect("gp", "infer")
+            fc.connect("params", "gp", label=r"propose $\theta$", accent=2)
+            fc.connect("infer", "params", label=r"draws $\{\theta^{(k)}\}$", accent=1)
+
+            fig = fc.render()
+            self.assertIn("lc", fc.plot_axes)
+            issues = astro.polish(fig, verbose=False)
+            self.assertEqual(issues, [])
+            written = astro.save(fig, tmp_path / "flowchart_test", close=True)
+            self.assertEqual(len(written), 2)
+            for p in written:
+                self.assertTrue(p.exists() and p.stat().st_size > 1000)
+
+    def test_flowchart_auto_dag_and_shapes(self):
+        fc = astro.fig_flowchart(width=astro.DOUBLE_COL, usetex=False)
+        fc.node("start", title="Raw Catalog", shape="pill", accent=0)
+        fc.node("check", title=r"$\mathrm{SNR} > 10$?", shape="diamond", accent=1)
+        fc.node("keep", title="Science Sample", shape="box", accent=2, body=[astro.Text("Keep & fit SED")])
+        fc.node("drop", title="Flagged", shape="box", accent="neutral", body=[astro.Text("Archive mask")])
+        fc.connect("start", "check")
+        fc.connect("check", "keep", label="Yes", accent=2)
+        fc.connect("check", "drop", label="No", accent="neutral")
+        fig = fc.render()
+        issues = astro.polish(fig, verbose=False)
+        self.assertEqual(issues, [])
+        plt.close(fig)
+
+    def test_flowchart_lint_detects_node_overlap(self):
+        fc = astro.Flowchart(width=astro.DOUBLE_COL, usetex=False)
+        fc.node("a", row=0, col=0, title="Node A", body=["First"])
+        fc.node("b", row=0, col=0, title="Node B", body=["Collides with A"])
+        fig = fc.render()
+        issues = astro.polish(fig, verbose=False)
+        self.assertTrue(any("overlap" in msg.lower() for msg in issues))
+        plt.close(fig)
+
+    def test_flowchart_themes_and_feedback_loop(self):
+        for theme in ("cards", "editorial", "nature", "minimal"):
+            fc = astro.Flowchart(width=9.2, theme=theme, usetex=False)
+            fc.node("a", row=0, col=0, badge="1", title="Input", accent=0, body=[astro.Equation(r"$\{t_n,\, F_n\}$")])
+            fc.node("b", row=0, col=1, badge="2", title="Model", accent=2, body=[astro.Equation(r"$F(t;\theta)$")])
+            fc.node("c", row=0, col=2, badge="3", title="Fit", accent=1, body=[astro.Equation(r"$\hat{R} < 1.01$")])
+            fc.group("Inference", ["b", "c"])
+            fc.connect("a", "b")
+            fc.connect("b", "c")
+            fc.connect("c", "b", src_port="bottom", dst_port="bottom", linestyle="--", accent=2, label=r"propose $\theta$")
+            fig = fc.render()
+            issues = astro.polish(fig, verbose=False)
+            self.assertEqual(issues, [], msg=f"Unexpected lint issues for theme={theme}: {issues}")
+            plt.close(fig)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Smoke-test gallery generating all 4 publication astrophysics archetypes (PDF + PNG)."""
+"""Smoke-test gallery generating all 5 publication astrophysics archetypes (PDF + PNG)."""
 
 from __future__ import annotations
 
@@ -129,6 +129,111 @@ def make_corner_plot(out_dir: Path) -> None:
     astro.save(fig, out_dir / "04_corner_mcmc", close=True)
 
 
+def make_pipeline_flowchart(out_dir: Path) -> None:
+    """Concise, universally readable galaxy spectrum-fitting pipeline showcasing Flowchart capabilities."""
+    pal = astro.PALETTES["okabe_ito"]
+    fc = astro.Flowchart(width=10.2, usetex=False)
+
+    fc.banner(
+        "model",
+        title="Emission-Line Spectrum Forward Model",
+        subtitle=r"Rest wavelength $\lambda_i$",
+        content=astro.AnnotatedEquation([
+            (r"$F_\lambda(\lambda) \;=\; $",),
+            (r"$F_{\mathrm{cont}}(\lambda)$", "Continuum", 0),
+            (r"$\;+\;$",),
+            (r"$F_{\mathrm{lines}}(\lambda;\,\theta)$", "Emission lines", 2),
+            (r"$\;+\;$",),
+            (r"$\epsilon_\lambda$", "Noise", "neutral"),
+        ]),
+    )
+
+    def _draw_mini_spectrum(ax) -> None:
+        rng = np.random.default_rng(42)
+        x = np.linspace(4830.0, 5040.0, 120)
+        mod = (
+            1.1
+            + 2.8 * np.exp(-0.5 * ((x - 4861.3) / 6.5) ** 2)
+            + 2.2 * np.exp(-0.5 * ((x - 4958.9) / 6.5) ** 2)
+            + 6.8 * np.exp(-0.5 * ((x - 5006.8) / 6.5) ** 2)
+        )
+        obs = mod + rng.normal(0.0, 0.25, size=x.size)
+        ax.scatter(x[::2], obs[::2], s=6, color="#334155", alpha=0.65, lw=0)
+        ax.plot(x, mod, color=pal[0], lw=1.5)
+        ax.set_xlim(4830.0, 5040.0)
+        ax.set_ylim(0.2, 8.8)
+        ax.set_xticks([])
+        ax.set_yticks([])
+
+    fc.node(
+        "obs",
+        row=0,
+        col=0,
+        badge="1",
+        title="Spectrum",
+        accent=0,
+        body=[
+            astro.PlotSlot(height=0.72, name="spec", plot_fn=_draw_mini_spectrum, pad_bottom=0.05),
+            astro.Text(r"$\{\lambda_i,\, F_i,\, \sigma_i\}$", align="center"),
+            astro.Text("Flux-calibrated 1D", align="center", muted=True),
+        ],
+    )
+    fc.node(
+        "fwd",
+        row=0,
+        col=1,
+        badge="2",
+        title="Line Model",
+        accent=2,
+        body=[
+            astro.Equation(r"$F_{\mathrm{mod}}(\lambda;\,\theta)$"),
+            astro.Text("Continuum +\nGaussian lines", align="center"),
+        ],
+    )
+    fc.node(
+        "fit",
+        row=0,
+        col=2,
+        badge="3",
+        title="MCMC Fit",
+        accent=1,
+        body=[
+            astro.Equation(r"$\chi^2_\nu < 1.2,\;\; \hat{R} < 1.01$"),
+            astro.Text("Posterior sampling\n& residual QA", align="center"),
+        ],
+    )
+    fc.node(
+        "cat",
+        row=0,
+        col=3,
+        badge="4",
+        title="Catalog",
+        accent=3,
+        body=[
+            astro.Equation(r"$z,\;\; \mathrm{SFR},\;\; Z_{\mathrm{gas}}$"),
+            astro.Text("Line fluxes &\nuncertainties", align="center"),
+        ],
+    )
+
+    fc.group("Modeling & Inference", ["fwd", "fit"], accent="neutral")
+
+    fc.connect("obs", "fwd")
+    fc.connect("fwd", "fit")
+    fc.connect("fit", "cat")
+    fc.connect(
+        "fit",
+        "fwd",
+        src_port="bottom",
+        dst_port="bottom",
+        linestyle="--",
+        accent=2,
+        label=r"propose $\theta \rightarrow \ln\,\mathcal{L}(\theta)$",
+    )
+
+    fig = fc.render()
+    astro.save(fig, out_dir / "05_pipeline_flowchart", close=True)
+
+
 def main() -> None:
     out_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "gallery_output")
     print(f"LaTeX toolchain detected: {astro.is_tex_available()}")
@@ -136,6 +241,7 @@ def main() -> None:
     make_cosmology_curves(out_dir)
     make_sersic_map(out_dir)
     make_corner_plot(out_dir)
+    make_pipeline_flowchart(out_dir)
     print(f"Saved gallery PDFs and PNGs to {out_dir.resolve()}")
 
 

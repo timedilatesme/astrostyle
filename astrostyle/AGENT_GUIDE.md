@@ -27,6 +27,13 @@ Choose the matching builder / helper for the figure type:
 - **MCMC / catalog corner plots (strictly square 1:1 smooth panels)**
   `fig, axes = astro.fig_corner([chain1, chain2], labels=[...], names=[...], summary_title=..., summary_lines=[...])`
   - Uses the unified smooth renderer (filled 68%/95% primary + crisp unfilled dashed secondary with white casing), guaranteed 2–3 non-colliding interior ticks per axis, and automatic two-line unit wrapping (`$symbol$\n$[unit]$`) when `n_dim >= 5`.
+- **Pipeline & methodology flowcharts (unified paper + presentation diagrams)**
+  `fc = astro.Flowchart(width=..., theme="cards")` (or `astro.fig_flowchart(...)`) → `fig = fc.render()` → `astro.save(fig, ...)`
+  - Unified **STIX serif prose + paper-style STIX equations** (`font="serif"` default matching all other `astrostyle` figures, with `font="sans"` and `usetex="auto"` supported), automatic bold math (`\boldsymbol`) inside bold headings/edge labels, harmonized optical weight across text and equations, and seamless clipped card headers.
+  - Adaptable themes: `theme="cards"` (colored header cards, default), `"editorial"` (ink-first `#111111` frames + colored top stripe), `"nature"` (soft pastel surfaces), and `"minimal"` (sharp frames + colored header rule + top brackets).
+  - Composable node blocks: `astro.Text`, `astro.Bullets`, `astro.Equation`, `astro.AnnotatedEquation` (straight-priority colored brackets + non-colliding term tags), `astro.Columns`, and `astro.PlotSlot` (embedded mini Matplotlib axes inside a node).
+  - Supports explicit `(row, col, rowspan, colspan)` grids, automatic topological DAG layering (when `row`/`col` are omitted), full-width `fc.banner(...)` / `fc.footer(...)` strips, `fc.group(..., style="box"|"band"|"bracket")`, node shapes (`"card"`, `"box"`, `"pill"`, `"diamond"`, `"ellipse"`), and smart anchor routing via `fc.connect(...)` (including clean same-row bottom/top feedback U-loops via `src_port="bottom", dst_port="bottom"`).
+  - `astro.lint_fig()` automatically checks flowcharts for card text overflow, node overlaps, tag/edge-label collisions, and print legibility.
 - **Shared astrophysics utilities**
   - `astro.LSST_BAND_COLORS` — canonical blue-to-red chromatic `ugrizy` dict
   - `astro.mark_categorical(ax, axis="x"|"y"|"both")` — suppresses minor ticks on categorical bar/method axes (preserved by `polish()`)

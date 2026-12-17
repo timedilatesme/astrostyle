@@ -28,6 +28,16 @@ from .core import (
     compute_style_metrics,
     style_context,
 )
+from .flowchart import (
+    AnnotatedEquation,
+    Bullets,
+    Columns,
+    Equation,
+    Flowchart,
+    PlotSlot,
+    Text,
+    fig_flowchart,
+)
 from .latex import (
     ASTRO_LABELS,
     escape_tex_outside_math,
@@ -56,6 +66,14 @@ __all__ = [
     "fig_wcs",
     "fig_grid",
     "fig_corner",
+    "Flowchart",
+    "fig_flowchart",
+    "Text",
+    "Bullets",
+    "Equation",
+    "AnnotatedEquation",
+    "Columns",
+    "PlotSlot",
     "label_panels",
     "legend_box",
     "pad_ylim",
@@ -71,4 +89,4 @@ __all__ = [
     "save",
 ]
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
