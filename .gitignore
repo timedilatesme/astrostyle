@@ -5,5 +5,7 @@ __pycache__/
 dist/
 build/
 .pytest_cache/
+.venv/
+scratch/
 .DS_Store
 gallery_output/
